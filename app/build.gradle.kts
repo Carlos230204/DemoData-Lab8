@@ -54,6 +54,11 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
 
     implementation("com.google.accompanist:accompanist-permissions:0.37.3")
+    // ── WorkManager: notificaciones diferidas ──
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
+
+    // ── Coil: carga de imágenes y miniaturas en Compose ──
+    implementation("io.coil-kt:coil-compose:2.7.0")
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
