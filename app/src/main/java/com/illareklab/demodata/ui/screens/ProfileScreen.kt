@@ -1,32 +1,80 @@
 package com.illareklab.demodata.ui.screens
 
+import android.content.Context
+import android.content.Intent
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Receipt
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.illareklab.demodata.ui.viewmodel.SessionViewModel
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import coil.compose.AsyncImage
+import com.illareklab.demodata.DemoDataApp
+import com.illareklab.demodata.data.local.entity.AudioEntity
 import com.illareklab.demodata.data.local.entity.GpsGoogleEntity
 import com.illareklab.demodata.data.local.entity.GpsSensorsEntity
+import com.illareklab.demodata.data.local.entity.MediaEntity
+import com.illareklab.demodata.data.local.entity.MediaType
 import com.illareklab.demodata.ui.viewmodel.GpsViewModel
+import com.illareklab.demodata.ui.viewmodel.SessionViewModel
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,6 +98,9 @@ fun ProfileScreen(
     gpsViewModel: GpsViewModel,
     onLogout: () -> Unit
 ) {
+    val context = LocalContext.current
+    val app = context.applicationContext as DemoDataApp
+
     var viewState by remember {
         mutableStateOf<ProfileViewState>(ProfileViewState.Menu)
     }
@@ -57,6 +108,14 @@ fun ProfileScreen(
     val username by sessionVm.username.collectAsStateWithLifecycle()
     val googlePoints by gpsViewModel.googlePoints.collectAsStateWithLifecycle()
     val sensorsPoints by gpsViewModel.sensorsPoints.collectAsStateWithLifecycle()
+
+    val mediaItems by app.mediaRepository.allMedia.collectAsStateWithLifecycle(
+        initialValue = emptyList()
+    )
+
+    val audioItems by app.audioRepository.allAudios.collectAsStateWithLifecycle(
+        initialValue = emptyList()
+    )
 
     when (viewState) {
         is ProfileViewState.Menu -> ProfileMenu(
@@ -81,6 +140,8 @@ fun ProfileScreen(
         is ProfileViewState.MyActivity -> MyActivityScreen(
             googlePoints = googlePoints,
             sensorsPoints = sensorsPoints,
+            mediaItems = mediaItems,
+            audioItems = audioItems,
             onBack = {
                 viewState = ProfileViewState.Menu
             }
@@ -110,7 +171,7 @@ private fun ProfileMenu(
             OpcionPerfil(
                 id = 2,
                 titulo = "Historial de Actividad",
-                descripcion = "Registros consolidados del sistema",
+                descripcion = "GNSS, multimedia y grabaciones de audio",
                 icono = Icons.Default.Receipt
             )
         )
@@ -284,7 +345,8 @@ private fun MyProfileScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
@@ -352,51 +414,80 @@ private fun MyProfileScreen(
     }
 }
 
-private data class UnifiedGpsHistoryItem(
-    val timestamp: Long,
-    val fuente: String,
-    val latitude: Double?,
-    val longitude: Double?,
-    val detalle: String
-)
+private sealed class ActivityItem {
+    abstract val timestamp: Long
+    abstract val label: String
+    abstract val icon: ImageVector
+    abstract val key: String
+
+    data class GpsGoogle(
+        val data: GpsGoogleEntity
+    ) : ActivityItem() {
+        override val timestamp: Long = data.timestamp
+        override val label: String = "GNSS Google FLP"
+        override val icon: ImageVector = Icons.Default.LocationOn
+        override val key: String = "google-${data.id}"
+    }
+
+    data class GpsSensors(
+        val data: GpsSensorsEntity
+    ) : ActivityItem() {
+        override val timestamp: Long = data.timestamp
+        override val label: String = "GNSS Sensor HW"
+        override val icon: ImageVector = Icons.Default.LocationOn
+        override val key: String = "sensor-${data.id}"
+    }
+
+    data class Media(
+        val data: MediaEntity
+    ) : ActivityItem() {
+        override val timestamp: Long = data.timestamp
+        override val label: String = data.type
+        override val icon: ImageVector =
+            if (data.type == MediaType.PHOTO.name) {
+                Icons.Default.PhotoCamera
+            } else {
+                Icons.Default.Videocam
+            }
+        override val key: String = "media-${data.id}"
+    }
+
+    data class Audio(
+        val data: AudioEntity
+    ) : ActivityItem() {
+        override val timestamp: Long = data.timestamp
+        override val label: String = "Audio"
+        override val icon: ImageVector = Icons.Default.AudioFile
+        override val key: String = "audio-${data.id}"
+    }
+}
 
 @Composable
 private fun MyActivityScreen(
     googlePoints: List<GpsGoogleEntity>,
     sensorsPoints: List<GpsSensorsEntity>,
+    mediaItems: List<MediaEntity>,
+    audioItems: List<AudioEntity>,
     onBack: () -> Unit
 ) {
-    val dateFormat = remember {
-        SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-    }
-
-    val unifiedHistory = remember(
+    val combinedItems = remember(
         googlePoints,
-        sensorsPoints
+        sensorsPoints,
+        mediaItems,
+        audioItems
     ) {
-        val googleItems = googlePoints.map { point ->
-            UnifiedGpsHistoryItem(
-                timestamp = point.timestamp,
-                fuente = "Google FLP",
-                latitude = point.latitude,
-                longitude = point.longitude,
-                detalle = "Precisión: ±${point.accuracy ?: "N/D"} m"
-            )
-        }
-
-        val sensorItems = sensorsPoints.map { point ->
-            UnifiedGpsHistoryItem(
-                timestamp = point.timestamp,
-                fuente = "Sensor GNSS",
-                latitude = point.latitude,
-                longitude = point.longitude,
-                detalle = "Satélites: ${point.satellites ?: "N/D"} | Altitud: ${point.altitude ?: "N/D"} m"
-            )
-        }
-
-        (googleItems + sensorItems).sortedByDescending {
+        buildList {
+            addAll(googlePoints.map { ActivityItem.GpsGoogle(it) })
+            addAll(sensorsPoints.map { ActivityItem.GpsSensors(it) })
+            addAll(mediaItems.map { ActivityItem.Media(it) })
+            addAll(audioItems.map { ActivityItem.Audio(it) })
+        }.sortedByDescending {
             it.timestamp
         }
+    }
+
+    var detailItem by remember {
+        mutableStateOf<ActivityItem?>(null)
     }
 
     Column(
@@ -424,7 +515,7 @@ private fun MyActivityScreen(
             )
         }
 
-        if (unifiedHistory.isEmpty()) {
+        if (combinedItems.isEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
@@ -438,7 +529,7 @@ private fun MyActivityScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No hay registros GPS almacenados.",
+                        text = "No hay registros locales almacenados.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -450,61 +541,277 @@ private fun MyActivityScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(
-                    items = unifiedHistory,
-                    key = {
-                        "${it.fuente}-${it.timestamp}"
-                    }
+                    items = combinedItems,
+                    key = { it.key }
                 ) { item ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ActivityRow(
+                        item = item,
+                        onClick = {
+                            detailItem = item
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (detailItem != null) {
+        ActivityDetailDialog(
+            item = detailItem!!,
+            onDismiss = {
+                detailItem = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun ActivityRow(
+    item: ActivityItem,
+    onClick: () -> Unit
+) {
+    val dateFormat = remember {
+        SimpleDateFormat("dd/MM HH:mm:ss", Locale.getDefault())
+    }
+
+    val isNoSignal =
+        item is ActivityItem.GpsSensors && item.data.latitude == null
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = item.icon,
+                contentDescription = null,
+                tint = if (isNoSignal) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+            )
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isNoSignal) {
+                        "${item.label} (Sin señal)"
+                    } else {
+                        item.label
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (isNoSignal) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                )
+
+                Text(
+                    text = dateFormat.format(Date(item.timestamp)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Text(
+                    text = itemSubtitle(item),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.outline
+                )
+            }
+
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null
+            )
+        }
+    }
+}
+
+private fun itemSubtitle(item: ActivityItem): String {
+    return when (item) {
+        is ActivityItem.GpsGoogle -> {
+            if (item.data.latitude != null && item.data.longitude != null) {
+                "Lat: ${item.data.latitude} | Lon: ${item.data.longitude}"
+            } else {
+                "Coordenadas no disponibles"
+            }
+        }
+
+        is ActivityItem.GpsSensors -> {
+            if (item.data.latitude != null && item.data.longitude != null) {
+                "Satélites: ${item.data.satellites ?: "N/D"} | Altitud: ${item.data.altitude ?: "N/D"} m"
+            } else {
+                "Sin fix satelital"
+            }
+        }
+
+        is ActivityItem.Media -> {
+            "${item.data.sizeBytes / 1024} KB" +
+                    (item.data.durationMs?.let { " | ${it / 1000}s" } ?: "")
+        }
+
+        is ActivityItem.Audio -> {
+            "${item.data.durationMs / 1000}s | ${item.data.sizeBytes / 1024} KB | ${item.data.format}"
+        }
+    }
+}
+
+@Composable
+private fun ActivityDetailDialog(
+    item: ActivityItem,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+
+    val dateFormat = remember {
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(item.label)
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text("Fecha: ${dateFormat.format(Date(item.timestamp))}")
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                when (item) {
+                    is ActivityItem.GpsGoogle -> {
+                        Text("Latitud: ${item.data.latitude ?: "N/D"}")
+                        Text("Longitud: ${item.data.longitude ?: "N/D"}")
+                        Text("Precisión: ±${item.data.accuracy ?: "N/D"} m")
+                        Text("Velocidad: ${item.data.speed ?: "N/D"} m/s")
+                        Text("Bearing: ${item.data.bearing ?: "N/D"}")
+                    }
+
+                    is ActivityItem.GpsSensors -> {
+                        if (item.data.latitude != null && item.data.longitude != null) {
+                            Text("Latitud: ${item.data.latitude}")
+                            Text("Longitud: ${item.data.longitude}")
+                        } else {
+                            Text(
+                                text = "Estado: SIN SEÑAL",
+                                color = MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Text("Provider: ${item.data.provider}")
+                        Text("Altitud: ${item.data.altitude ?: "N/D"} m")
+                        Text("Satélites: ${item.data.satellites ?: "N/D"}")
+                    }
+
+                    is ActivityItem.Media -> {
+                        Text("Tipo: ${item.data.type}")
+                        Text("Tamaño: ${item.data.sizeBytes / 1024} KB")
+
+                        item.data.durationMs?.let {
+                            Text("Duración: ${it / 1000}s")
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        AsyncImage(
+                            model = File(item.data.filePath),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp)
+                                .clip(RoundedCornerShape(8.dp))
                         )
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = item.fuente,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
 
-                            Text(
-                                text = "Hora: ${dateFormat.format(Date(item.timestamp))}",
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                            if (item.latitude != null && item.longitude != null) {
-                                Text(
-                                    text = "Lat: ${item.latitude}",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-
-                                Text(
-                                    text = "Lon: ${item.longitude}",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            } else {
-                                Text(
-                                    text = "Coordenadas: N/D",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
+                        Button(
+                            onClick = {
+                                openFile(
+                                    context = context,
+                                    path = item.data.filePath,
+                                    mimeType = if (item.data.type == MediaType.PHOTO.name) {
+                                        "image/*"
+                                    } else {
+                                        "video/*"
+                                    }
                                 )
                             }
-
+                        ) {
                             Text(
-                                text = item.detalle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = if (item.data.type == MediaType.PHOTO.name) {
+                                    "Ver foto"
+                                } else {
+                                    "Reproducir video"
+                                }
                             )
+                        }
+                    }
+
+                    is ActivityItem.Audio -> {
+                        Text("Duración: ${item.data.durationMs / 1000}s")
+                        Text("Tamaño: ${item.data.sizeBytes / 1024} KB")
+                        Text("Formato: ${item.data.format}")
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Button(
+                            onClick = {
+                                openFile(
+                                    context = context,
+                                    path = item.data.filePath,
+                                    mimeType = "audio/*"
+                                )
+                            }
+                        ) {
+                            Text("Reproducir audio")
                         }
                     }
                 }
             }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss
+            ) {
+                Text("Cerrar")
+            }
         }
+    )
+}
+
+private fun openFile(
+    context: Context,
+    path: String,
+    mimeType: String
+) {
+    try {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            File(path)
+        )
+
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+        context.startActivity(intent)
+    } catch (_: Exception) {
     }
 }
 
