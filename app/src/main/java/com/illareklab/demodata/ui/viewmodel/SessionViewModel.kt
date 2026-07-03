@@ -1,6 +1,7 @@
 package com.illareklab.demodata.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.illareklab.demodata.data.session.SessionManager
 import kotlinx.coroutines.flow.SharingStarted
@@ -12,22 +13,37 @@ class SessionViewModel(
 ) : ViewModel() {
 
     val isLoggedIn = sessionManager.isLoggedIn.stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        false
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = false
     )
 
     val username = sessionManager.currentUsername.stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        null
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = null
     )
 
     val isDarkMode = sessionManager.isDarkMode.stateIn(
-        viewModelScope,
-        SharingStarted.Eagerly,
-        null
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = null
     )
+
+    fun login(
+        username: String,
+        password: String,
+        onResult: (Boolean) -> Unit
+    ) {
+        if (username == "jkn" && password == "jkn") {
+            viewModelScope.launch {
+                sessionManager.login(username)
+                onResult(true)
+            }
+        } else {
+            onResult(false)
+        }
+    }
 
     fun setDarkMode(enabled: Boolean) {
         viewModelScope.launch {
@@ -38,6 +54,16 @@ class SessionViewModel(
     fun logout() {
         viewModelScope.launch {
             sessionManager.logout()
+        }
+    }
+
+    class Factory(
+        private val sessionManager: SessionManager
+    ) : ViewModelProvider.Factory {
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return SessionViewModel(sessionManager) as T
         }
     }
 }
