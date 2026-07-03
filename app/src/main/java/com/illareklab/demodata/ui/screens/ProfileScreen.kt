@@ -3,6 +3,7 @@ package com.illareklab.demodata.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -67,6 +68,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.illareklab.demodata.DemoDataApp
+import com.illareklab.demodata.data.local.FileStorageManager
 import com.illareklab.demodata.data.local.entity.AudioEntity
 import com.illareklab.demodata.data.local.entity.GpsGoogleEntity
 import com.illareklab.demodata.data.local.entity.GpsSensorsEntity
@@ -78,6 +80,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import coil.ImageLoader
+import coil.decode.VideoFrameDecoder
 
 private sealed class ProfileViewState {
     object Menu : ProfileViewState()
@@ -142,6 +146,7 @@ fun ProfileScreen(
             sensorsPoints = sensorsPoints,
             mediaItems = mediaItems,
             audioItems = audioItems,
+            fileStorage = app.fileStorage,
             onBack = {
                 viewState = ProfileViewState.Menu
             }
@@ -468,8 +473,10 @@ private fun MyActivityScreen(
     sensorsPoints: List<GpsSensorsEntity>,
     mediaItems: List<MediaEntity>,
     audioItems: List<AudioEntity>,
+    fileStorage: FileStorageManager,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val combinedItems = remember(
         googlePoints,
         sensorsPoints,
@@ -513,6 +520,33 @@ private fun MyActivityScreen(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
+        }
+
+        Button(
+            onClick = {
+                try {
+                    val file = exportHistoryToCsv(
+                        fileStorage = fileStorage,
+                        items = combinedItems
+                    )
+
+                    Toast.makeText(
+                        context,
+                        "CSV exportado: ${file.name}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        context,
+                        "Error al exportar CSV",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            },
+            enabled = combinedItems.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Exportar historial CSV")
         }
 
         if (combinedItems.isEmpty()) {
@@ -666,12 +700,56 @@ private fun itemSubtitle(item: ActivityItem): String {
     }
 }
 
+private fun exportHistoryToCsv(
+    fileStorage: FileStorageManager,
+    items: List<ActivityItem>
+): File {
+    val csv = buildString {
+        appendLine("timestamp,tipo,ruta")
+
+        items.forEach { item ->
+            appendLine(
+                "${item.timestamp}," +
+                        "${csvEscape(item.label)}," +
+                        csvEscape(itemRoute(item))
+            )
+        }
+    }
+
+    val file = fileStorage.newExportFile()
+    file.writeText(csv, Charsets.UTF_8)
+
+    return file
+}
+
+private fun itemRoute(item: ActivityItem): String {
+    return when (item) {
+        is ActivityItem.Media -> item.data.filePath
+        is ActivityItem.Audio -> item.data.filePath
+        is ActivityItem.GpsGoogle -> ""
+        is ActivityItem.GpsSensors -> ""
+    }
+}
+
+private fun csvEscape(value: String): String {
+    val escaped = value.replace("\"", "\"\"")
+    return "\"$escaped\""
+}
+
 @Composable
 private fun ActivityDetailDialog(
     item: ActivityItem,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+
+    val mediaImageLoader = remember(context) {
+        ImageLoader.Builder(context)
+            .components {
+                add(VideoFrameDecoder.Factory())
+            }
+            .build()
+    }
 
     val dateFormat = remember {
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
@@ -728,6 +806,7 @@ private fun ActivityDetailDialog(
 
                         AsyncImage(
                             model = File(item.data.filePath),
+                            imageLoader = mediaImageLoader,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier

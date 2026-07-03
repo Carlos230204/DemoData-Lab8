@@ -55,6 +55,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import coil.ImageLoader
+import coil.decode.VideoFrameDecoder
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
@@ -262,6 +264,31 @@ fun MediaScreen() {
 }
 
 @Composable
+private fun MediaThumbnail(
+    media: MediaEntity
+) {
+    val context = LocalContext.current
+
+    val imageLoader = remember(context) {
+        ImageLoader.Builder(context)
+            .components {
+                add(VideoFrameDecoder.Factory())
+            }
+            .build()
+    }
+
+    AsyncImage(
+        model = File(media.filePath),
+        imageLoader = imageLoader,
+        contentDescription = "Miniatura ${media.type}",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .size(64.dp)
+            .clip(RoundedCornerShape(8.dp))
+    )
+}
+
+@Composable
 private fun MediaItemRow(
     media: MediaEntity,
     onDelete: () -> Unit
@@ -275,14 +302,7 @@ private fun MediaItemRow(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AsyncImage(
-                model = File(media.filePath),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(8.dp))
-            )
+            MediaThumbnail(media = media)
 
             Spacer(modifier = Modifier.width(12.dp))
 

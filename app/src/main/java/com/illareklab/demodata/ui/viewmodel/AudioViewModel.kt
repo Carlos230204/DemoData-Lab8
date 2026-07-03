@@ -42,6 +42,9 @@ class AudioViewModel(
     private val _elapsedSeconds = MutableStateFlow(0)
     val elapsedSeconds = _elapsedSeconds.asStateFlow()
 
+    private val _amplitude = MutableStateFlow(0)
+    val amplitude = _amplitude.asStateFlow()
+
     private var recorder: MediaRecorder? = null
     private var currentFile: File? = null
     private var startTimeMs: Long = 0L
@@ -75,11 +78,16 @@ class AudioViewModel(
 
             _isRecording.value = true
             _elapsedSeconds.value = 0
+            _amplitude.value = 0
 
             timerJob = viewModelScope.launch {
                 while (_isRecording.value) {
-                    delay(1_000)
-                    _elapsedSeconds.value++
+                    val elapsedMs = System.currentTimeMillis() - startTimeMs
+
+                    _elapsedSeconds.value = (elapsedMs / 1_000L).toInt()
+                    _amplitude.value = currentAmplitude()
+
+                    delay(200)
                 }
             }
 
@@ -126,6 +134,14 @@ class AudioViewModel(
         }
     }
 
+    private fun currentAmplitude(): Int {
+        return try {
+            recorder?.maxAmplitude ?: 0
+        } catch (_: Exception) {
+            0
+        }
+    }
+
     private fun cleanup() {
         timerJob?.cancel()
         timerJob = null
@@ -135,6 +151,7 @@ class AudioViewModel(
 
         _isRecording.value = false
         _elapsedSeconds.value = 0
+        _amplitude.value = 0
     }
 
     override fun onCleared() {

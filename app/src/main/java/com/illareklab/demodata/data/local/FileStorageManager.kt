@@ -17,6 +17,10 @@ class FileStorageManager(private val context: Context) {
         mkdirs()
     }
 
+    private val exportsDir = File(context.filesDir, "exports").apply {
+        mkdirs()
+    }
+
     fun newPhotoFile(): File {
         return File(photosDir, "photo_${System.currentTimeMillis()}.jpg")
     }
@@ -27,6 +31,10 @@ class FileStorageManager(private val context: Context) {
 
     fun newAudioFile(extension: String = "m4a"): File {
         return File(audiosDir, "audio_${System.currentTimeMillis()}.$extension")
+    }
+
+    fun newExportFile(): File {
+        return File(exportsDir, "export_${System.currentTimeMillis()}.csv")
     }
 
     fun deleteFile(path: String): Boolean {

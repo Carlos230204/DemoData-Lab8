@@ -26,6 +26,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +66,11 @@ fun AudioScreen() {
     val audios by vm.audios.collectAsStateWithLifecycle()
     val isRecording by vm.isRecording.collectAsStateWithLifecycle()
     val elapsedSeconds by vm.elapsedSeconds.collectAsStateWithLifecycle()
+    val amplitude by vm.amplitude.collectAsStateWithLifecycle()
+
+    val volumeProgress = remember(amplitude) {
+        (amplitude / 32767f).coerceIn(0f, 1f)
+    }
 
     val micPermission = rememberPermissionState(Manifest.permission.RECORD_AUDIO)
 
@@ -159,6 +165,25 @@ fun AudioScreen() {
                     style = MaterialTheme.typography.displayMedium,
                     fontFamily = FontFamily.Monospace
                 )
+
+                if (isRecording) {
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "Nivel de volumen: $amplitude",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    LinearProgressIndicator(
+                        progress = {
+                            volumeProgress
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 

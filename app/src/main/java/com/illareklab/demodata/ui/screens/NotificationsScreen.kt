@@ -18,6 +18,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,8 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
@@ -37,6 +38,7 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
 import com.illareklab.demodata.workers.DelayedNotificationWorker
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalPermissionsApi::class)
@@ -47,6 +49,11 @@ fun NotificationsScreen() {
     var mensaje by remember { mutableStateOf("") }
     var ultimoEnvio by remember { mutableStateOf<String?>(null) }
     var contadorProgramadas by remember { mutableIntStateOf(0) }
+    var contadorCanceladas by remember { mutableIntStateOf(0) }
+    var requestPendienteId by remember { mutableStateOf<UUID?>(null) }
+    var estadoUltimaSolicitud by remember {
+        mutableStateOf("Sin notificación pendiente")
+    }
 
     val notifPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         rememberPermissionState(Manifest.permission.POST_NOTIFICATIONS)
@@ -67,7 +74,7 @@ fun NotificationsScreen() {
         )
 
         Text(
-            text = "Programa notificaciones locales con WorkManager",
+            text = "Programa y cancela notificaciones locales con WorkManager",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -127,8 +134,10 @@ fun NotificationsScreen() {
 
                 WorkManager.getInstance(context).enqueue(request)
 
+                requestPendienteId = request.id
                 ultimoEnvio = mensaje
                 contadorProgramadas++
+                estadoUltimaSolicitud = "Pendiente de ejecución"
                 mensaje = ""
             },
             enabled = mensaje.isNotBlank(),
@@ -144,6 +153,26 @@ fun NotificationsScreen() {
             Spacer(modifier = Modifier.width(8.dp))
 
             Text("Programar notificación (10 s)")
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        OutlinedButton(
+            onClick = {
+                requestPendienteId?.let { id ->
+                    WorkManager.getInstance(context).cancelWorkById(id)
+
+                    requestPendienteId = null
+                    contadorCanceladas++
+                    estadoUltimaSolicitud = "Última notificación cancelada"
+                }
+            },
+            enabled = requestPendienteId != null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+        ) {
+            Text("Cancelar última notificación programada")
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -165,8 +194,38 @@ fun NotificationsScreen() {
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Text(
-                        text = "Notificaciones programadas en esta sesión: $contadorProgramadas",
+                        text = "Control de WorkManager",
                         style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Programadas en esta sesión: $contadorProgramadas",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+
+                Text(
+                    text = "Canceladas en esta sesión: $contadorCanceladas",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+
+                Text(
+                    text = "Estado: $estadoUltimaSolicitud",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+
+                requestPendienteId?.let { id ->
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = "UUID pendiente: $id",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }

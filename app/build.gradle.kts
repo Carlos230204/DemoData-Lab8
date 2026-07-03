@@ -59,6 +59,7 @@ dependencies {
 
     // ── Coil: carga de imágenes y miniaturas en Compose ──
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-video:2.7.0")
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
