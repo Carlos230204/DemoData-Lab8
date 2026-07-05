@@ -114,6 +114,11 @@ fun AppNavigation(
             composable(RootRoute.Login) {
                 LoginScreen(
                     onSubmit = sessionViewModel::login,
+                    onGoogleLogin = { token, onResult ->
+                        sessionViewModel.loginWithGoogle(token) { success ->
+                            onResult(success, null)
+                        }
+                    },
                     onRegisterNavigate = {
                         rootNavController.navigate(RootRoute.Register)
                     }
