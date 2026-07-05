@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    kotlin("plugin.serialization") version "2.2.10"
 }
 
 android {
@@ -56,6 +57,12 @@ dependencies {
     implementation("com.google.accompanist:accompanist-permissions:0.37.3")
     // ── WorkManager: notificaciones diferidas ──
     implementation("androidx.work:work-runtime-ktx:2.9.0")
+
+    // Network
+    implementation(libs.retrofit.core)
+    implementation(libs.retrofit.kotlin.serialization)
+    implementation(libs.okhttp.logging)
+    implementation(libs.kotlinx.serialization.json)
 
     // ── Coil: carga de imágenes y miniaturas en Compose ──
     implementation("io.coil-kt:coil-compose:2.7.0")
