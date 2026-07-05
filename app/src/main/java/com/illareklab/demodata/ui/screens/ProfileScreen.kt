@@ -274,6 +274,7 @@ private fun ProfileMenu(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -369,7 +370,7 @@ private fun ProfileMenu(
             }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(8.dp))
 
         OutlinedButton(
             onClick = {
@@ -389,6 +390,8 @@ private fun ProfileMenu(
 
             Text("Cerrar sesión")
         }
+
+        Spacer(modifier = Modifier.height(32.dp))
     }
 
     if (mostrarDialogo) {

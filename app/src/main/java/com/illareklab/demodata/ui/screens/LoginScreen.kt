@@ -34,7 +34,7 @@ fun LoginScreen(
     onSubmit: (
         email: String,
         password: String,
-        onResult: (Boolean) -> Unit
+        onResult: (Boolean, String?) -> Unit
     ) -> Unit,
     onRegisterNavigate: () -> Unit = {}
 ) {
@@ -50,7 +50,15 @@ fun LoginScreen(
         mutableStateOf(false)
     }
 
-    var error by remember {
+    var emailError by remember {
+        mutableStateOf("")
+    }
+
+    var passwordError by remember {
+        mutableStateOf("")
+    }
+
+    var serverError by remember {
         mutableStateOf("")
     }
 
@@ -83,14 +91,20 @@ fun LoginScreen(
             value = email,
             onValueChange = {
                 email = it
-                error = ""
+                emailError = ""
+                serverError = ""
             },
             label = {
                 Text("Email")
             },
             singleLine = true,
             enabled = !verificando,
-            isError = error.isNotEmpty(),
+            isError = emailError.isNotEmpty(),
+            supportingText = {
+                if (emailError.isNotEmpty()) {
+                    Text(emailError)
+                }
+            },
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -100,7 +114,8 @@ fun LoginScreen(
             value = password,
             onValueChange = {
                 password = it
-                error = ""
+                passwordError = ""
+                serverError = ""
             },
             label = {
                 Text("Contraseña")
@@ -136,16 +151,22 @@ fun LoginScreen(
                     )
                 }
             },
-            isError = error.isNotEmpty(),
+            isError = passwordError.isNotEmpty(),
+            supportingText = {
+                if (passwordError.isNotEmpty()) {
+                    Text(passwordError)
+                }
+            },
             modifier = Modifier.fillMaxWidth()
         )
 
-        if (error.isNotEmpty()) {
+        if (serverError.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = error,
-                color = MaterialTheme.colorScheme.error
+                text = serverError,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium
             )
         }
 
@@ -153,20 +174,29 @@ fun LoginScreen(
 
         Button(
             onClick = {
-                error = ""
+                val cleanEmail = email.trim()
 
-                if (!email.contains("@") || email.length < 6) {
-                    error = "Ingresa un email válido."
+                emailError = ""
+                passwordError = ""
+                serverError = ""
+
+                if (!isValidEmail(cleanEmail)) {
+                    emailError = "Ingresa un email válido."
+                    return@Button
+                }
+
+                if (password.length < 6) {
+                    passwordError = "La contraseña debe tener al menos 6 caracteres."
                     return@Button
                 }
 
                 verificando = true
 
-                onSubmit(email, password) { ok ->
+                onSubmit(cleanEmail, password) { ok, message ->
                     verificando = false
 
                     if (!ok) {
-                        error = "Credenciales incorrectas. Revisa tu email y contraseña."
+                        serverError = message ?: "No se pudo iniciar sesión."
                     }
                 }
             },
@@ -206,4 +236,13 @@ fun LoginScreen(
             color = MaterialTheme.colorScheme.outline
         )
     }
+}
+
+private fun isValidEmail(
+    email: String
+): Boolean {
+    return email.contains("@") &&
+            email.contains(".") &&
+            email.length in 6..120 &&
+            !email.contains(" ")
 }

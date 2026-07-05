@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.illareklab.demodata.data.remote.NetworkConstants
 import com.illareklab.demodata.data.remote.RetrofitClient
+import com.illareklab.demodata.data.remote.model.ErrorResponse
 import com.illareklab.demodata.data.remote.model.GoogleLoginRequest
 import com.illareklab.demodata.data.remote.model.LoginRequest
 import com.illareklab.demodata.data.remote.model.RefreshTokenRequest
@@ -14,10 +15,16 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 class SessionViewModel(
     private val sessionManager: SessionManager
 ) : ViewModel() {
+
+    private val errorJson = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
     val isLoggedIn = sessionManager.isLoggedIn.stateIn(
         scope = viewModelScope,
@@ -40,14 +47,14 @@ class SessionViewModel(
     fun login(
         email: String,
         password: String,
-        onResult: (Boolean) -> Unit
+        onResult: (Boolean, String?) -> Unit
     ) {
         viewModelScope.launch {
             try {
                 val response = RetrofitClient.apiService.login(
                     projectSlug = NetworkConstants.PROJECT_SLUG,
                     request = LoginRequest(
-                        email = email,
+                        email = email.trim(),
                         password = password,
                         deviceId = sessionManager.getDeviceId()
                     )
@@ -57,17 +64,24 @@ class SessionViewModel(
                     val body = response.body()!!
 
                     sessionManager.login(
-                        username = email,
+                        username = email.trim(),
                         access = body.accessToken,
                         refresh = body.refreshToken
                     )
 
-                    onResult(true)
+                    onResult(true, null)
                 } else {
-                    onResult(false)
+                    val errorMessage = parseServerError(
+                        response.errorBody()?.string()
+                    ) ?: "Credenciales incorrectas. Revisa tu email y contraseña."
+
+                    onResult(false, errorMessage)
                 }
             } catch (e: Exception) {
-                onResult(false)
+                onResult(
+                    false,
+                    "No se pudo conectar con el servidor. Verifica tu conexión e intenta nuevamente."
+                )
             }
         }
     }
@@ -82,7 +96,7 @@ class SessionViewModel(
                 val response = RetrofitClient.apiService.register(
                     projectSlug = NetworkConstants.PROJECT_SLUG,
                     request = RegisterRequest(
-                        email = email,
+                        email = email.trim(),
                         password = password
                     )
                 )
@@ -172,6 +186,25 @@ class SessionViewModel(
     fun logout() {
         viewModelScope.launch {
             sessionManager.logout()
+        }
+    }
+
+    private fun parseServerError(
+        body: String?
+    ): String? {
+        if (body.isNullOrBlank()) {
+            return null
+        }
+
+        return try {
+            val parsed = errorJson.decodeFromString<ErrorResponse>(body)
+
+            parsed.message
+                ?: parsed.detail
+                ?: parsed.error
+                ?: body
+        } catch (e: Exception) {
+            body
         }
     }
 
