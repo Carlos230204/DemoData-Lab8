@@ -30,7 +30,6 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -82,11 +81,16 @@ import java.util.Date
 import java.util.Locale
 import coil.ImageLoader
 import coil.decode.VideoFrameDecoder
+import android.provider.Settings
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Notifications
 
 private sealed class ProfileViewState {
     object Menu : ProfileViewState()
     object MyProfile : ProfileViewState()
     object MyActivity : ProfileViewState()
+    object Sync : ProfileViewState()
+    object Notifications : ProfileViewState()
 }
 
 data class OpcionPerfil(
@@ -130,6 +134,12 @@ fun ProfileScreen(
             onNavigateToActivity = {
                 viewState = ProfileViewState.MyActivity
             },
+            onNavigateToSync = {
+                viewState = ProfileViewState.Sync
+            },
+            onNavigateToNotifications = {
+                viewState = ProfileViewState.Notifications
+            },
             onLogoutClick = onLogout
         )
 
@@ -151,6 +161,21 @@ fun ProfileScreen(
                 viewState = ProfileViewState.Menu
             }
         )
+        is ProfileViewState.Sync -> ProfileChildScreen(
+            onBack = {
+                viewState = ProfileViewState.Menu
+            }
+        ) {
+            SyncScreen()
+        }
+
+        is ProfileViewState.Notifications -> ProfileChildScreen(
+            onBack = {
+                viewState = ProfileViewState.Menu
+            }
+        ) {
+            NotificationsScreen()
+        }
     }
 }
 
@@ -159,6 +184,8 @@ private fun ProfileMenu(
     username: String,
     onNavigateToProfile: () -> Unit,
     onNavigateToActivity: () -> Unit,
+    onNavigateToSync: () -> Unit,
+    onNavigateToNotifications: () -> Unit,
     onLogoutClick: () -> Unit
 ) {
     var mostrarDialogo by remember {
@@ -178,6 +205,18 @@ private fun ProfileMenu(
                 titulo = "Historial de Actividad",
                 descripcion = "GNSS, multimedia y grabaciones de audio",
                 icono = Icons.Default.Receipt
+            ),
+            OpcionPerfil(
+                id = 3,
+                titulo = "Sincronización",
+                descripcion = "Inventario local y preparación de carga a la nube",
+                icono = Icons.Default.CloudUpload
+            ),
+            OpcionPerfil(
+                id = 4,
+                titulo = "Notificaciones",
+                descripcion = "Programar y cancelar alertas locales",
+                icono = Icons.Default.Notifications
             )
         )
     }
@@ -237,10 +276,11 @@ private fun ProfileMenu(
         opciones.forEach { opcion ->
             Card(
                 onClick = {
-                    if (opcion.id == 1) {
-                        onNavigateToProfile()
-                    } else {
-                        onNavigateToActivity()
+                    when (opcion.id) {
+                        1 -> onNavigateToProfile()
+                        2 -> onNavigateToActivity()
+                        3 -> onNavigateToSync()
+                        4 -> onNavigateToNotifications()
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -338,6 +378,45 @@ private fun ProfileMenu(
 }
 
 @Composable
+private fun ProfileChildScreen(
+    onBack: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onBack
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Regresar"
+                )
+            }
+
+            Text(
+                text = "Volver al perfil",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
 private fun MyProfileScreen(
     sessionVm: SessionViewModel,
     username: String,
@@ -346,6 +425,13 @@ private fun MyProfileScreen(
     val context = LocalContext.current
     val isDarkModePref by sessionVm.isDarkMode.collectAsStateWithLifecycle()
     val isDark = isDarkModePref ?: isSystemInDarkTheme()
+
+    val androidId = remember {
+        Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ANDROID_ID
+        ) ?: "unknown_device"
+    }
 
     Column(
         modifier = Modifier
@@ -374,6 +460,7 @@ private fun MyProfileScreen(
         }
 
         ProfileMetadataItem("Nombre de Usuario", username)
+        ProfileMetadataItem("Android ID", androidId)
         ProfileMetadataItem("Rol de Acceso", "Estudiante / Evaluador")
         ProfileMetadataItem("Directorio Local Interno", context.filesDir.absolutePath)
         ProfileMetadataItem("Fabricante del Equipo", Build.MANUFACTURER.uppercase())
