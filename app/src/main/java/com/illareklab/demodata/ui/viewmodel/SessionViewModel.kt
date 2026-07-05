@@ -3,9 +3,15 @@ package com.illareklab.demodata.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.illareklab.demodata.data.remote.NetworkConstants
+import com.illareklab.demodata.data.remote.RetrofitClient
+import com.illareklab.demodata.data.remote.model.GoogleLoginRequest
+import com.illareklab.demodata.data.remote.model.LoginRequest
+import com.illareklab.demodata.data.remote.model.RefreshTokenRequest
+import com.illareklab.demodata.data.remote.model.RegisterRequest
 import com.illareklab.demodata.data.session.SessionManager
-import com.illareklab.demodata.security.PasswordHasher
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -32,34 +38,128 @@ class SessionViewModel(
     )
 
     fun login(
-        username: String,
+        email: String,
         password: String,
         onResult: (Boolean) -> Unit
     ) {
-        val salt = "DemoDataLab5Salt".toByteArray()
+        viewModelScope.launch {
+            try {
+                val response = RetrofitClient.apiService.login(
+                    projectSlug = NetworkConstants.PROJECT_SLUG,
+                    request = LoginRequest(
+                        email = email,
+                        password = password,
+                        deviceId = sessionManager.getDeviceId()
+                    )
+                )
 
-        val expectedHash =
-            "287c7ec81164e23f973e22aeb7900a889c8309ea10b2514d3f270b5223db0406"
+                if (response.isSuccessful && response.body() != null) {
+                    val body = response.body()!!
 
-        val inputHash = PasswordHasher.hash(
-            password = password,
-            salt = salt
-        )
+                    sessionManager.login(
+                        username = email,
+                        access = body.accessToken,
+                        refresh = body.refreshToken
+                    )
 
-        val validUsername = username == "jkn"
-
-        val validPassword = PasswordHasher.constantTimeEquals(
-            inputHash,
-            expectedHash
-        )
-
-        if (validUsername && validPassword) {
-            viewModelScope.launch {
-                sessionManager.login(username)
-                onResult(true)
+                    onResult(true)
+                } else {
+                    onResult(false)
+                }
+            } catch (e: Exception) {
+                onResult(false)
             }
-        } else {
-            onResult(false)
+        }
+    }
+
+    fun register(
+        email: String,
+        password: String,
+        onResult: (Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val response = RetrofitClient.apiService.register(
+                    projectSlug = NetworkConstants.PROJECT_SLUG,
+                    request = RegisterRequest(
+                        email = email,
+                        password = password
+                    )
+                )
+
+                onResult(response.isSuccessful)
+            } catch (e: Exception) {
+                onResult(false)
+            }
+        }
+    }
+
+    fun loginWithGoogle(
+        googleToken: String,
+        onResult: (Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val response = RetrofitClient.apiService.loginWithGoogle(
+                    projectSlug = NetworkConstants.PROJECT_SLUG,
+                    request = GoogleLoginRequest(
+                        token = googleToken,
+                        deviceId = sessionManager.getDeviceId()
+                    )
+                )
+
+                if (response.isSuccessful && response.body() != null) {
+                    val body = response.body()!!
+
+                    sessionManager.login(
+                        username = "Google User",
+                        access = body.accessToken,
+                        refresh = body.refreshToken
+                    )
+
+                    onResult(true)
+                } else {
+                    onResult(false)
+                }
+            } catch (e: Exception) {
+                onResult(false)
+            }
+        }
+    }
+
+    fun refreshSession(
+        onResult: (Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val currentRefresh = sessionManager.refreshToken.firstOrNull()
+
+                if (currentRefresh != null) {
+                    val response = RetrofitClient.apiService.refreshToken(
+                        projectSlug = NetworkConstants.PROJECT_SLUG,
+                        request = RefreshTokenRequest(
+                            refreshToken = currentRefresh,
+                            deviceId = sessionManager.getDeviceId()
+                        )
+                    )
+
+                    if (response.isSuccessful && response.body() != null) {
+                        val body = response.body()!!
+
+                        sessionManager.updateTokens(
+                            access = body.accessToken,
+                            refresh = body.refreshToken
+                        )
+
+                        onResult(true)
+                        return@launch
+                    }
+                }
+
+                onResult(false)
+            } catch (e: Exception) {
+                onResult(false)
+            }
         }
     }
 
