@@ -48,6 +48,12 @@ class SessionViewModel(
         initialValue = null
     )
 
+    val projectSlug = sessionManager.projectSlug.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = NetworkConstants.DEFAULT_PROJECT_SLUG
+    )
+
     fun login(
         email: String,
         password: String,
@@ -56,7 +62,7 @@ class SessionViewModel(
         viewModelScope.launch {
             try {
                 val response = RetrofitClient.apiService.login(
-                    projectSlug = NetworkConstants.PROJECT_SLUG,
+                    projectSlug = currentProjectSlug(),
                     request = LoginRequest(
                         email = email.trim(),
                         password = password,
@@ -98,7 +104,7 @@ class SessionViewModel(
         viewModelScope.launch {
             try {
                 val response = RetrofitClient.apiService.register(
-                    projectSlug = NetworkConstants.PROJECT_SLUG,
+                    projectSlug = currentProjectSlug(),
                     request = RegisterRequest(
                         email = email.trim(),
                         password = password
@@ -112,6 +118,17 @@ class SessionViewModel(
         }
     }
 
+    private suspend fun currentProjectSlug(): String {
+        return sessionManager.projectSlug.firstOrNull()
+            ?: NetworkConstants.DEFAULT_PROJECT_SLUG
+    }
+
+    fun setProjectSlug(slug: String) {
+        viewModelScope.launch {
+            sessionManager.setProjectSlug(slug)
+        }
+    }
+
     fun loginWithGoogle(
         googleToken: String,
         onResult: (Boolean) -> Unit
@@ -119,7 +136,7 @@ class SessionViewModel(
         viewModelScope.launch {
             try {
                 val response = RetrofitClient.apiService.loginWithGoogle(
-                    projectSlug = NetworkConstants.PROJECT_SLUG,
+                    projectSlug = currentProjectSlug(),
                     request = GoogleLoginRequest(
                         token = googleToken,
                         deviceId = sessionManager.getDeviceId()
@@ -154,7 +171,7 @@ class SessionViewModel(
 
                 if (currentRefresh != null) {
                     val response = RetrofitClient.refreshApiService.refreshToken(
-                        projectSlug = NetworkConstants.PROJECT_SLUG,
+                        projectSlug = currentProjectSlug(),
                         request = RefreshTokenRequest(
                             refreshToken = currentRefresh,
                             deviceId = sessionManager.getDeviceId()

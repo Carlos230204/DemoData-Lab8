@@ -38,9 +38,11 @@ class TokenAuthenticator(
         } ?: return null
 
         val tokenResponse = runBlocking {
+            val currentProjectSlug = sessionManager.projectSlug.firstOrNull()
+                ?: NetworkConstants.DEFAULT_PROJECT_SLUG
             try {
                 RetrofitClient.refreshApiService.refreshToken(
-                    projectSlug = NetworkConstants.PROJECT_SLUG,
+                    projectSlug = currentProjectSlug,
                     request = RefreshTokenRequest(
                         refreshToken = currentRefreshToken,
                         deviceId = sessionManager.getDeviceId()

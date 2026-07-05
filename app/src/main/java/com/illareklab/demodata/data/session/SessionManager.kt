@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import com.illareklab.demodata.data.remote.NetworkConstants
 
 private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "fleet_session"
@@ -25,6 +26,7 @@ class SessionManager(
         val KEY_ACCESS_TOKEN = stringPreferencesKey("access_token")
         val KEY_REFRESH_TOKEN = stringPreferencesKey("refresh_token")
         val KEY_DARK_MODE = booleanPreferencesKey("dark_mode")
+        val KEY_PROJECT_SLUG = stringPreferencesKey("project_slug")
     }
 
     val isLoggedIn: Flow<Boolean> = context.sessionDataStore.data
@@ -50,6 +52,17 @@ class SessionManager(
     val isDarkMode: Flow<Boolean?> = context.sessionDataStore.data
         .map { prefs ->
             prefs[KEY_DARK_MODE]
+        }
+
+    val projectSlug: Flow<String> = context.sessionDataStore.data
+        .map { prefs ->
+            val savedSlug = prefs[KEY_PROJECT_SLUG]
+
+            if (savedSlug.isNullOrBlank()) {
+                NetworkConstants.DEFAULT_PROJECT_SLUG
+            } else {
+                savedSlug
+            }
         }
 
     @SuppressLint("HardwareIds")
@@ -92,11 +105,26 @@ class SessionManager(
     suspend fun logout() {
         context.sessionDataStore.edit { prefs ->
             val currentTheme = prefs[KEY_DARK_MODE]
+            val currentProjectSlug = prefs[KEY_PROJECT_SLUG]
 
             prefs.clear()
 
             if (currentTheme != null) {
                 prefs[KEY_DARK_MODE] = currentTheme
+            }
+
+            if (currentProjectSlug != null) {
+                prefs[KEY_PROJECT_SLUG] = currentProjectSlug
+            }
+        }
+    }
+
+    suspend fun setProjectSlug(slug: String) {
+        context.sessionDataStore.edit { prefs ->
+            val cleanSlug = slug.trim()
+
+            prefs[KEY_PROJECT_SLUG] = cleanSlug.ifBlank {
+                NetworkConstants.DEFAULT_PROJECT_SLUG
             }
         }
     }
