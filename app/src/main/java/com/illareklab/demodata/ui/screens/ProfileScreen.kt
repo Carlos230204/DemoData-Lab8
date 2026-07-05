@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -99,8 +101,8 @@ private sealed class ProfileViewState {
     object AllRecords : ProfileViewState()
     object Sync : ProfileViewState()
     object Notifications : ProfileViewState()
+    object ApiSettings : ProfileViewState()
 }
-
 private enum class RecordsSource(
     val label: String
 ) {
@@ -169,6 +171,9 @@ fun ProfileScreen(
             onNavigateToNotifications = {
                 viewState = ProfileViewState.Notifications
             },
+            onNavigateToApiSettings = {
+                viewState = ProfileViewState.ApiSettings
+            },
             onLogoutClick = onLogout
         )
 
@@ -219,6 +224,13 @@ fun ProfileScreen(
         ) {
             NotificationsScreen()
         }
+
+        is ProfileViewState.ApiSettings -> ApiSettingsScreen(
+            sessionVm = sessionVm,
+            onBack = {
+                viewState = ProfileViewState.Menu
+            }
+        )
     }
 }
 
@@ -230,6 +242,7 @@ private fun ProfileMenu(
     onNavigateToAllRecords: () -> Unit,
     onNavigateToSync: () -> Unit,
     onNavigateToNotifications: () -> Unit,
+    onNavigateToApiSettings: () -> Unit,
     onLogoutClick: () -> Unit
 ) {
     var mostrarDialogo by remember {
@@ -267,6 +280,12 @@ private fun ProfileMenu(
                 titulo = "Notificaciones",
                 descripcion = "Programar y cancelar alertas locales",
                 icono = Icons.Default.Notifications
+            ),
+            OpcionPerfil(
+                id = 6,
+                titulo = "Configuración API",
+                descripcion = "Editar el project slug usado por Retrofit",
+                icono = Icons.Default.Settings
             )
         )
     }
@@ -333,6 +352,7 @@ private fun ProfileMenu(
                         3 -> onNavigateToAllRecords()
                         4 -> onNavigateToSync()
                         5 -> onNavigateToNotifications()
+                        6 -> onNavigateToApiSettings()
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -557,6 +577,114 @@ private fun MyProfileScreen(
                 )
             )
         }
+    }
+}
+
+@Composable
+private fun ApiSettingsScreen(
+    sessionVm: SessionViewModel,
+    onBack: () -> Unit
+) {
+    val projectSlug by sessionVm.projectSlug.collectAsStateWithLifecycle()
+
+    var slugInput by remember(projectSlug) {
+        mutableStateOf(projectSlug)
+    }
+
+    var message by remember {
+        mutableStateOf("")
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onBack
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Regresar"
+                )
+            }
+
+            Text(
+                text = "Configuración API",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Text(
+            text = "Define el project slug que se usará en las llamadas Retrofit.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        OutlinedTextField(
+            value = slugInput,
+            onValueChange = {
+                slugInput = it
+                message = ""
+            },
+            label = {
+                Text("Project slug")
+            },
+            supportingText = {
+                Text("Valor por defecto: layout_example")
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Button(
+            onClick = {
+                sessionVm.setProjectSlug(slugInput)
+                message = "Project slug guardado correctamente."
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Guardar project slug")
+        }
+
+        OutlinedButton(
+            onClick = {
+                slugInput = "layout_example"
+                sessionVm.setProjectSlug("layout_example")
+                message = "Project slug restaurado al valor por defecto."
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Restaurar valor por defecto")
+        }
+
+        if (message.isNotBlank()) {
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 8.dp)
+        )
+
+        ProfileMetadataItem(
+            label = "Project slug activo",
+            value = projectSlug
+        )
+
+        ProfileMetadataItem(
+            label = "Base URL",
+            value = "https://platform-api.kankunapaq.com/"
+        )
     }
 }
 
