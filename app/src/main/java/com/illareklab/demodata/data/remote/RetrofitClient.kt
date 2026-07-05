@@ -36,24 +36,46 @@ object RetrofitClient {
 
     private val logging = HttpLoggingInterceptor().apply {
         level = HttpLoggingInterceptor.Level.BODY
+        redactHeader("Authorization")
     }
 
     private val authInterceptor = AuthInterceptor(
         tokenProvider = ::readAccessToken
     )
 
-    private val client = OkHttpClient.Builder()
+    private val refreshClient = OkHttpClient.Builder()
         .addInterceptor(logging)
-        .addInterceptor(authInterceptor)
         .build()
 
-    private val retrofit = Retrofit.Builder()
-        .baseUrl(NetworkConstants.BASE_URL)
-        .client(client)
-        .addConverterFactory(
-            json.asConverterFactory("application/json".toMediaType())
+    private val authenticatedClient = OkHttpClient.Builder()
+        .addInterceptor(logging)
+        .addInterceptor(authInterceptor)
+        .authenticator(
+            TokenAuthenticator(
+                sessionManagerProvider = {
+                    sessionManager
+                }
+            )
         )
         .build()
 
-    val apiService: ApiService = retrofit.create(ApiService::class.java)
+    private fun createRetrofit(
+        client: OkHttpClient
+    ): Retrofit {
+        return Retrofit.Builder()
+            .baseUrl(NetworkConstants.BASE_URL)
+            .client(client)
+            .addConverterFactory(
+                json.asConverterFactory("application/json".toMediaType())
+            )
+            .build()
+    }
+
+    internal val refreshApiService: ApiService by lazy {
+        createRetrofit(refreshClient).create(ApiService::class.java)
+    }
+
+    val apiService: ApiService by lazy {
+        createRetrofit(authenticatedClient).create(ApiService::class.java)
+    }
 }

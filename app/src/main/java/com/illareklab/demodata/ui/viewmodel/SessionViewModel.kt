@@ -153,7 +153,7 @@ class SessionViewModel(
                 val currentRefresh = sessionManager.refreshToken.firstOrNull()
 
                 if (currentRefresh != null) {
-                    val response = RetrofitClient.apiService.refreshToken(
+                    val response = RetrofitClient.refreshApiService.refreshToken(
                         projectSlug = NetworkConstants.PROJECT_SLUG,
                         request = RefreshTokenRequest(
                             refreshToken = currentRefresh,

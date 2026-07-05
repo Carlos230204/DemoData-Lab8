@@ -67,7 +67,19 @@ fun RegisterScreen(
         mutableStateOf(false)
     }
 
-    var error by remember {
+    var emailError by remember {
+        mutableStateOf("")
+    }
+
+    var passwordError by remember {
+        mutableStateOf("")
+    }
+
+    var confirmPasswordError by remember {
+        mutableStateOf("")
+    }
+
+    var serverError by remember {
         mutableStateOf("")
     }
 
@@ -103,7 +115,8 @@ fun RegisterScreen(
                 value = email,
                 onValueChange = {
                     email = it
-                    error = ""
+                    emailError = ""
+                    serverError = ""
                 },
                 label = {
                     Text("Email")
@@ -111,7 +124,12 @@ fun RegisterScreen(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 enabled = !loading,
-                isError = error.isNotEmpty()
+                isError = emailError.isNotEmpty(),
+                supportingText = {
+                    if (emailError.isNotEmpty()) {
+                        Text(emailError)
+                    }
+                }
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -120,7 +138,8 @@ fun RegisterScreen(
                 value = password,
                 onValueChange = {
                     password = it
-                    error = ""
+                    passwordError = ""
+                    serverError = ""
                 },
                 label = {
                     Text("Contraseña")
@@ -149,7 +168,12 @@ fun RegisterScreen(
                     }
                 },
                 enabled = !loading,
-                isError = error.isNotEmpty()
+                isError = passwordError.isNotEmpty(),
+                supportingText = {
+                    if (passwordError.isNotEmpty()) {
+                        Text(passwordError)
+                    }
+                }
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -158,7 +182,8 @@ fun RegisterScreen(
                 value = confirmPassword,
                 onValueChange = {
                     confirmPassword = it
-                    error = ""
+                    confirmPasswordError = ""
+                    serverError = ""
                 },
                 label = {
                     Text("Confirmar contraseña")
@@ -187,14 +212,19 @@ fun RegisterScreen(
                     }
                 },
                 enabled = !loading,
-                isError = error.isNotEmpty()
+                isError = confirmPasswordError.isNotEmpty(),
+                supportingText = {
+                    if (confirmPasswordError.isNotEmpty()) {
+                        Text(confirmPasswordError)
+                    }
+                }
             )
 
-            if (error.isNotEmpty()) {
+            if (serverError.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = error,
+                    text = serverError,
                     color = MaterialTheme.colorScheme.error
                 )
             }
@@ -203,29 +233,35 @@ fun RegisterScreen(
 
             Button(
                 onClick = {
-                    if (!email.contains("@") || email.length < 6) {
-                        error = "Ingresa un email válido."
-                        return@Button
-                    }
+                    val cleanEmail = email.trim()
 
-                    if (password != confirmPassword) {
-                        error = "Las contraseñas no coinciden."
+                    emailError = ""
+                    passwordError = ""
+                    confirmPasswordError = ""
+                    serverError = ""
+
+                    if (!isValidRegisterEmail(cleanEmail)) {
+                        emailError = "Ingresa un email válido."
                         return@Button
                     }
 
                     if (password.length < 6) {
-                        error = "La contraseña debe tener al menos 6 caracteres."
+                        passwordError = "La contraseña debe tener al menos 6 caracteres."
                         return@Button
                     }
 
-                    error = ""
+                    if (password != confirmPassword) {
+                        confirmPasswordError = "Las contraseñas no coinciden."
+                        return@Button
+                    }
+
                     loading = true
 
-                    onSubmit(email, password) { success ->
+                    onSubmit(cleanEmail, password) { success ->
                         loading = false
 
                         if (!success) {
-                            error = "Error al registrar. Intenta con otro email."
+                            serverError = "Error al registrar. Intenta con otro email."
                         }
                     }
                 },
@@ -248,4 +284,13 @@ fun RegisterScreen(
             }
         }
     }
+}
+
+private fun isValidRegisterEmail(
+    email: String
+): Boolean {
+    return email.contains("@") &&
+            email.contains(".") &&
+            email.length in 6..120 &&
+            !email.contains(" ")
 }
