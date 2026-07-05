@@ -50,6 +50,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,9 +95,28 @@ import androidx.compose.material.icons.filled.Notifications
 private sealed class ProfileViewState {
     object Menu : ProfileViewState()
     object MyProfile : ProfileViewState()
-    object MyActivity : ProfileViewState()
+    object LocalRecords : ProfileViewState()
+    object AllRecords : ProfileViewState()
     object Sync : ProfileViewState()
     object Notifications : ProfileViewState()
+}
+
+private enum class RecordsSource(
+    val label: String
+) {
+    LOCAL("Local"),
+    REMOTE("Cloud"),
+    ALL("Todo")
+}
+
+private enum class RecordCategory(
+    val label: String
+) {
+    ALL("Todos"),
+    GNSS("GNSS"),
+    PHOTOS("Fotos"),
+    VIDEOS("Videos"),
+    AUDIOS("Audios")
 }
 
 data class OpcionPerfil(
@@ -131,8 +157,11 @@ fun ProfileScreen(
             onNavigateToProfile = {
                 viewState = ProfileViewState.MyProfile
             },
-            onNavigateToActivity = {
-                viewState = ProfileViewState.MyActivity
+            onNavigateToLocalRecords = {
+                viewState = ProfileViewState.LocalRecords
+            },
+            onNavigateToAllRecords = {
+                viewState = ProfileViewState.AllRecords
             },
             onNavigateToSync = {
                 viewState = ProfileViewState.Sync
@@ -151,16 +180,30 @@ fun ProfileScreen(
             }
         )
 
-        is ProfileViewState.MyActivity -> MyActivityScreen(
+        is ProfileViewState.LocalRecords -> RecordsExplorerScreen(
             googlePoints = googlePoints,
             sensorsPoints = sensorsPoints,
             mediaItems = mediaItems,
             audioItems = audioItems,
             fileStorage = app.fileStorage,
+            initialSource = RecordsSource.LOCAL,
             onBack = {
                 viewState = ProfileViewState.Menu
             }
         )
+
+        is ProfileViewState.AllRecords -> RecordsExplorerScreen(
+            googlePoints = googlePoints,
+            sensorsPoints = sensorsPoints,
+            mediaItems = mediaItems,
+            audioItems = audioItems,
+            fileStorage = app.fileStorage,
+            initialSource = RecordsSource.ALL,
+            onBack = {
+                viewState = ProfileViewState.Menu
+            }
+        )
+
         is ProfileViewState.Sync -> ProfileChildScreen(
             onBack = {
                 viewState = ProfileViewState.Menu
@@ -183,7 +226,8 @@ fun ProfileScreen(
 private fun ProfileMenu(
     username: String,
     onNavigateToProfile: () -> Unit,
-    onNavigateToActivity: () -> Unit,
+    onNavigateToLocalRecords: () -> Unit,
+    onNavigateToAllRecords: () -> Unit,
     onNavigateToSync: () -> Unit,
     onNavigateToNotifications: () -> Unit,
     onLogoutClick: () -> Unit
@@ -202,18 +246,24 @@ private fun ProfileMenu(
             ),
             OpcionPerfil(
                 id = 2,
-                titulo = "Historial de Actividad",
-                descripcion = "GNSS, multimedia y grabaciones de audio",
+                titulo = "Registros locales",
+                descripcion = "GNSS, multimedia y audios guardados en el dispositivo",
                 icono = Icons.Default.Receipt
             ),
             OpcionPerfil(
                 id = 3,
+                titulo = "Explorador local / nube",
+                descripcion = "Comparar registros locales y registros simulados en cloud",
+                icono = Icons.Default.CloudUpload
+            ),
+            OpcionPerfil(
+                id = 4,
                 titulo = "Sincronización",
                 descripcion = "Inventario local y preparación de carga a la nube",
                 icono = Icons.Default.CloudUpload
             ),
             OpcionPerfil(
-                id = 4,
+                id = 5,
                 titulo = "Notificaciones",
                 descripcion = "Programar y cancelar alertas locales",
                 icono = Icons.Default.Notifications
@@ -278,9 +328,10 @@ private fun ProfileMenu(
                 onClick = {
                     when (opcion.id) {
                         1 -> onNavigateToProfile()
-                        2 -> onNavigateToActivity()
-                        3 -> onNavigateToSync()
-                        4 -> onNavigateToNotifications()
+                        2 -> onNavigateToLocalRecords()
+                        3 -> onNavigateToAllRecords()
+                        4 -> onNavigateToSync()
+                        5 -> onNavigateToNotifications()
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -511,6 +562,7 @@ private sealed class ActivityItem {
     abstract val label: String
     abstract val icon: ImageVector
     abstract val key: String
+    abstract val isRemote: Boolean
 
     data class GpsGoogle(
         val data: GpsGoogleEntity
@@ -518,7 +570,8 @@ private sealed class ActivityItem {
         override val timestamp: Long = data.timestamp
         override val label: String = "GNSS Google FLP"
         override val icon: ImageVector = Icons.Default.LocationOn
-        override val key: String = "google-${data.id}"
+        override val key: String = "local-google-${data.id}"
+        override val isRemote: Boolean = false
     }
 
     data class GpsSensors(
@@ -527,7 +580,8 @@ private sealed class ActivityItem {
         override val timestamp: Long = data.timestamp
         override val label: String = "GNSS Sensor HW"
         override val icon: ImageVector = Icons.Default.LocationOn
-        override val key: String = "sensor-${data.id}"
+        override val key: String = "local-sensor-${data.id}"
+        override val isRemote: Boolean = false
     }
 
     data class Media(
@@ -541,7 +595,8 @@ private sealed class ActivityItem {
             } else {
                 Icons.Default.Videocam
             }
-        override val key: String = "media-${data.id}"
+        override val key: String = "local-media-${data.id}"
+        override val isRemote: Boolean = false
     }
 
     data class Audio(
@@ -550,21 +605,36 @@ private sealed class ActivityItem {
         override val timestamp: Long = data.timestamp
         override val label: String = "Audio"
         override val icon: ImageVector = Icons.Default.AudioFile
-        override val key: String = "audio-${data.id}"
+        override val key: String = "local-audio-${data.id}"
+        override val isRemote: Boolean = false
+    }
+
+    data class RemoteSample(
+        override val timestamp: Long,
+        override val label: String,
+        override val icon: ImageVector,
+        override val key: String,
+        val category: RecordCategory,
+        val detail: String
+    ) : ActivityItem() {
+        override val isRemote: Boolean = true
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MyActivityScreen(
+private fun RecordsExplorerScreen(
     googlePoints: List<GpsGoogleEntity>,
     sensorsPoints: List<GpsSensorsEntity>,
     mediaItems: List<MediaEntity>,
     audioItems: List<AudioEntity>,
     fileStorage: FileStorageManager,
+    initialSource: RecordsSource,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val combinedItems = remember(
+
+    val localItems = remember(
         googlePoints,
         sensorsPoints,
         mediaItems,
@@ -580,8 +650,85 @@ private fun MyActivityScreen(
         }
     }
 
+    val remoteItems = remember {
+        val now = System.currentTimeMillis()
+
+        listOf(
+            ActivityItem.RemoteSample(
+                timestamp = now - 60_000L,
+                label = "GNSS Google FLP",
+                icon = Icons.Default.LocationOn,
+                key = "remote-gnss-001",
+                category = RecordCategory.GNSS,
+                detail = "Registro GNSS sincronizado en nube. Lat: -12.056 | Lon: -77.084"
+            ),
+            ActivityItem.RemoteSample(
+                timestamp = now - 120_000L,
+                label = "PHOTO",
+                icon = Icons.Default.PhotoCamera,
+                key = "remote-photo-001",
+                category = RecordCategory.PHOTOS,
+                detail = "Fotografía registrada previamente y disponible en cloud."
+            ),
+            ActivityItem.RemoteSample(
+                timestamp = now - 180_000L,
+                label = "VIDEO",
+                icon = Icons.Default.Videocam,
+                key = "remote-video-001",
+                category = RecordCategory.VIDEOS,
+                detail = "Video sincronizado en nube. Duración referencial: 8s."
+            ),
+            ActivityItem.RemoteSample(
+                timestamp = now - 240_000L,
+                label = "Audio",
+                icon = Icons.Default.AudioFile,
+                key = "remote-audio-001",
+                category = RecordCategory.AUDIOS,
+                detail = "Audio sincronizado en nube. Formato referencial: AAC."
+            )
+        )
+    }
+
+    var sourceFilter by remember(initialSource) {
+        mutableStateOf(initialSource)
+    }
+
+    var selectedCategory by remember {
+        mutableStateOf(RecordCategory.ALL)
+    }
+
     var detailItem by remember {
         mutableStateOf<ActivityItem?>(null)
+    }
+
+    val sourceOptions = RecordsSource.entries
+    val categoryOptions = RecordCategory.entries
+
+    val sourceItems = remember(
+        localItems,
+        remoteItems,
+        sourceFilter
+    ) {
+        when (sourceFilter) {
+            RecordsSource.LOCAL -> localItems
+            RecordsSource.REMOTE -> remoteItems
+            RecordsSource.ALL -> localItems + remoteItems
+        }.sortedByDescending {
+            it.timestamp
+        }
+    }
+
+    val filteredItems = remember(
+        sourceItems,
+        selectedCategory
+    ) {
+        if (selectedCategory == RecordCategory.ALL) {
+            sourceItems
+        } else {
+            sourceItems.filter {
+                recordCategory(it) == selectedCategory
+            }
+        }
     }
 
     Column(
@@ -602,11 +749,56 @@ private fun MyActivityScreen(
                 )
             }
 
-            Text(
-                text = "Historial de Actividad",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            Column {
+                Text(
+                    text = "Explorador de registros",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    text = "Filtra registros locales, nube o ambos",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            sourceOptions.forEachIndexed { index, source ->
+                SegmentedButton(
+                    selected = sourceFilter == source,
+                    onClick = {
+                        sourceFilter = source
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = sourceOptions.size
+                    ),
+                    label = {
+                        Text(source.label)
+                    }
+                )
+            }
+        }
+
+        ScrollableTabRow(
+            selectedTabIndex = categoryOptions.indexOf(selectedCategory),
+            edgePadding = 0.dp
+        ) {
+            categoryOptions.forEach { category ->
+                Tab(
+                    selected = selectedCategory == category,
+                    onClick = {
+                        selectedCategory = category
+                    },
+                    text = {
+                        Text(category.label)
+                    }
+                )
+            }
         }
 
         Button(
@@ -614,7 +806,7 @@ private fun MyActivityScreen(
                 try {
                     val file = exportHistoryToCsv(
                         fileStorage = fileStorage,
-                        items = combinedItems
+                        items = filteredItems
                     )
 
                     Toast.makeText(
@@ -630,13 +822,13 @@ private fun MyActivityScreen(
                     ).show()
                 }
             },
-            enabled = combinedItems.isNotEmpty(),
+            enabled = filteredItems.isNotEmpty(),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Exportar historial CSV")
+            Text("Exportar vista actual CSV")
         }
 
-        if (combinedItems.isEmpty()) {
+        if (filteredItems.isEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
@@ -650,7 +842,7 @@ private fun MyActivityScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No hay registros locales almacenados.",
+                        text = "No hay registros para el filtro seleccionado.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -662,7 +854,7 @@ private fun MyActivityScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(
-                    items = combinedItems,
+                    items = filteredItems,
                     key = { it.key }
                 ) { item ->
                     ActivityRow(
@@ -683,6 +875,22 @@ private fun MyActivityScreen(
                 detailItem = null
             }
         )
+    }
+}
+
+private fun recordCategory(item: ActivityItem): RecordCategory {
+    return when (item) {
+        is ActivityItem.GpsGoogle -> RecordCategory.GNSS
+        is ActivityItem.GpsSensors -> RecordCategory.GNSS
+        is ActivityItem.Media -> {
+            if (item.data.type == MediaType.PHOTO.name) {
+                RecordCategory.PHOTOS
+            } else {
+                RecordCategory.VIDEOS
+            }
+        }
+        is ActivityItem.Audio -> RecordCategory.AUDIOS
+        is ActivityItem.RemoteSample -> item.category
     }
 }
 
@@ -713,29 +921,48 @@ private fun ActivityRow(
             Icon(
                 imageVector = item.icon,
                 contentDescription = null,
-                tint = if (isNoSignal) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
+                tint = when {
+                    isNoSignal -> MaterialTheme.colorScheme.error
+                    item.isRemote -> MaterialTheme.colorScheme.tertiary
+                    else -> MaterialTheme.colorScheme.primary
                 }
             )
 
             Spacer(modifier = Modifier.width(16.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isNoSignal) {
-                        "${item.label} (Sin señal)"
-                    } else {
-                        item.label
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (isNoSignal) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isNoSignal) {
+                            "${item.label} (Sin señal)"
+                        } else {
+                            item.label
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (isNoSignal) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+
+                    if (item.isRemote) {
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        SuggestionChip(
+                            onClick = {},
+                            label = {
+                                Text(
+                                    text = "Cloud",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            modifier = Modifier.height(24.dp)
+                        )
                     }
-                )
+                }
 
                 Text(
                     text = dateFormat.format(Date(item.timestamp)),
@@ -784,6 +1011,8 @@ private fun itemSubtitle(item: ActivityItem): String {
         is ActivityItem.Audio -> {
             "${item.data.durationMs / 1000}s | ${item.data.sizeBytes / 1024} KB | ${item.data.format}"
         }
+
+        is ActivityItem.RemoteSample -> item.detail
     }
 }
 
@@ -815,6 +1044,7 @@ private fun itemRoute(item: ActivityItem): String {
         is ActivityItem.Audio -> item.data.filePath
         is ActivityItem.GpsGoogle -> ""
         is ActivityItem.GpsSensors -> ""
+        is ActivityItem.RemoteSample -> "cloud:${item.key}"
     }
 }
 
@@ -845,7 +1075,13 @@ private fun ActivityDetailDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(item.label)
+            Text(
+                text = item.label + if (item.isRemote) {
+                    " (Nube)"
+                } else {
+                    " (Local)"
+                }
+            )
         },
         text = {
             Column(
@@ -945,6 +1181,10 @@ private fun ActivityDetailDialog(
                         ) {
                             Text("Reproducir audio")
                         }
+                    }
+                    is ActivityItem.RemoteSample -> {
+                        Text("Origen: Nube")
+                        Text("Detalle: ${item.detail}")
                     }
                 }
             }
