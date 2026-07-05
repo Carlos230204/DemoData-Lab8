@@ -21,6 +21,10 @@ class SessionViewModel(
     private val sessionManager: SessionManager
 ) : ViewModel() {
 
+    init {
+        RetrofitClient.initialize(sessionManager)
+    }
+
     private val errorJson = Json {
         ignoreUnknownKeys = true
         coerceInputValues = true
